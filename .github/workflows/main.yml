@@ -49,7 +49,7 @@ jobs:
                   lines = fixed.splitlines(True)
                   if len(lines) >= 192:
                       indent = lines[191][:len(lines[191]) - len(lines[191].lstrip())]
-                      lines[191] = indent + 'Text("Musik Lokal",\n'
+                      lines[191] = indent + 'text = "Musik Lokal",\n'
                       fixed = "".join(lines)
 
               with open(path, "w", encoding="utf-8") as f:
