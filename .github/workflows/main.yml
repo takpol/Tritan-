@@ -1,4 +1,4 @@
-name: Build Tritan Kotlin APK v3
+name: Build Tritan Kotlin APK v3 (Triple API)
 
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Ekstrak, Tambal Baris 205 & Pasang Fast Pop API + Build APK v3
+      - name: Ekstrak, Tambal Baris 205 & Pasang Triple Pop API + Build APK
         run: |
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           unzip -q "$ZIP" -d extracted_kotlin
@@ -45,7 +45,6 @@ jobs:
 
               if path.endswith("ExploreScreen.kt"):
                   lines = fixed.splitlines(True)
-                  # Perbaiki baris 204-205 (index 203-204)
                   if len(lines) >= 205:
                       indent = lines[204][:len(lines[204]) - len(lines[204].lstrip())]
                       if "Text(" in lines[203]:
@@ -57,7 +56,7 @@ jobs:
               with open(path, "w", encoding="utf-8") as f:
                   f.write(fixed)
 
-          # 2. Pasang Dual-Server JioSaavn API di PopMusicApi.kt agar cepat & tidak kosong
+          # 2. Pasang Triple Pop API (Saavn /api + Sumit /api + iTunes Fallback)
           api_files = glob.glob("extracted_kotlin/**/PopMusicApi.kt", recursive=True)
           if api_files:
               new_api = '''package com.arya.musicplayer.data
@@ -79,24 +78,25 @@ jobs:
           )
 
           object PopMusicApi {
-              private val SAAVN_SERVERS = listOf(
+              private val SAAVN_ENDPOINTS = listOf(
                   "https://saavn.dev",
-                  "https://vercel.app"
+                  "https://sumit.co"
               )
 
               suspend fun getHomePopSongs(query: String = "English Pop Hits"): List<PopTrack> =
                   withContext(Dispatchers.IO) {
                       val searchQuery = if (query.isBlank() || query == "Top Pop Songs Playlist") "English Pop Hits" else query
                       val encoded = URLEncoder.encode(searchQuery, "UTF-8")
-                      for (server in SAAVN_SERVERS) {
+
+                      // 1. Coba Server Lagu Penuh (Saavn API dengan /api)
+                      for (base in SAAVN_ENDPOINTS) {
                           try {
-                              val endpoint = "$server/search/songs?query=$encoded&limit=30"
-                              val conn = URL(endpoint).openConnection() as HttpURLConnection
+                              val conn = URL("$base?query=$encoded&limit=30").openConnection() as HttpURLConnection
                               conn.requestMethod = "GET"
                               conn.setRequestProperty("Accept", "application/json")
-                              conn.setRequestProperty("User-Agent", "Mozilla/5.0")
-                              conn.connectTimeout = 10000
-                              conn.readTimeout = 10000
+                              conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android)")
+                              conn.connectTimeout = 8000
+                              conn.readTimeout = 8000
 
                               if (conn.responseCode == 200) {
                                   val body = conn.inputStream.bufferedReader().readText()
@@ -118,8 +118,7 @@ jobs:
                                               val lastImg = imgs.getJSONObject(imgs.length() - 1)
                                               coverUrl = lastImg.optString("url", lastImg.optString("link", ""))
                                           }
-                                          val artistsObj = item.optJSONObject("artists")
-                                          val primary = artistsObj?.optJSONArray("primary")
+                                          val primary = item.optJSONObject("artists")?.optJSONArray("primary")
                                           val artistName = if (primary != null && primary.length() > 0) {
                                               primary.getJSONObject(0).optString("name", "Pop Artist")
                                           } else {
@@ -132,25 +131,47 @@ jobs:
                                               .replace("&#039;", "'")
 
                                           if (audioUrl.isNotEmpty()) {
-                                              list.add(
-                                                  PopTrack(
-                                                      id = audioUrl,
-                                                      title = cleanTitle,
-                                                      artist = artistName,
-                                                      coverUrl = coverUrl,
-                                                      streamUrl = audioUrl,
-                                                      durationSec = duration
-                                                  )
-                                              )
+                                              list.add(PopTrack(audioUrl, cleanTitle, artistName, coverUrl, audioUrl, duration))
                                           }
                                       }
                                       if (list.isNotEmpty()) return@withContext list
                                   }
                               }
-                          } catch (e: Exception) {
-                              e.printStackTrace()
-                          }
+                          } catch (_: Exception) { }
                       }
+
+                      // 2. Cadangan Terakhir Anti-Gagal: iTunes Global Pop API
+                      try {
+                          val conn = URL("https://apple.com").openConnection() as HttpURLConnection
+                          conn.connectTimeout = 8000
+                          conn.readTimeout = 8000
+                          if (conn.responseCode == 200) {
+                              val json = JSONObject(conn.inputStream.bufferedReader().readText())
+                              val results = json.optJSONArray("results")
+                              if (results != null && results.length() > 0) {
+                                  val list = mutableListOf<PopTrack>()
+                                  for (i in 0 until results.length()) {
+                                      val item = results.getJSONObject(i)
+                                      val audio = item.optString("previewUrl", "")
+                                      val cover = item.optString("artworkUrl100", "").replace("100x100bb", "600x600bb")
+                                      if (audio.isNotEmpty()) {
+                                          list.add(
+                                              PopTrack(
+                                                  id = audio,
+                                                  title = item.optString("trackName", "Pop Hit"),
+                                                  artist = item.optString("artistName", "Pop Artist"),
+                                                  coverUrl = cover,
+                                                  streamUrl = audio,
+                                                  durationSec = item.optLong("trackTimeMillis", 30000L) / 1000L
+                                              )
+                                          )
+                                      }
+                                  }
+                                  if (list.isNotEmpty()) return@withContext list
+                              }
+                          }
+                      } catch (_: Exception) { }
+
                       emptyList()
                   }
 
