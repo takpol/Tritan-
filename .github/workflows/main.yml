@@ -23,7 +23,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Ekstrak & Perbaiki File Rusak
+      - name: Ekstrak & Sambung String Terpotong Otomatis
         run: |
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           unzip -q "$ZIP" -d extracted_kotlin
@@ -33,43 +33,23 @@ jobs:
 
           for path in glob.glob("extracted_kotlin/**/*.kt", recursive=True):
               with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                  content = f.read()
+                  text = f.read()
 
-              if path.endswith("FullPlayerScreen.kt"):
-                  content = re.sub(
-                      r'Text\(\s*text\s*=\s*"♪ Memutar audio lokal.*?mimeType\}",',
-                      'Text(\n    text = "♪ Memutar audio lokal dari perangkat HP ♪\\n\\nNikmati kualitas suara jernih dengan Audio Studio Pro & Equalizer arya.\\n\\nDurasi: ${song.formattedDuration()} • Format: ${song.mimeType}",',
-                      content,
-                      flags=re.DOTALL
-                  )
-                  with open(path, "w", encoding="utf-8") as f:
-                      f.write(content)
+              # Ubah string multiline "..." (bukan """) menjadi single-line valid dengan \n
+              def fix_multiline_str(m):
+                  inner = m.group(1)
+                  if "\n" not in inner and "\r" not in inner:
+                      return m.group(0)
+                  lines = [line.strip() for line in inner.splitlines()]
+                  joined = chr(92) + "n"
+                  return '"' + joined.join(lines) + '"'
 
-              elif path.endswith("ExploreScreen.kt"):
-                  lines = content.splitlines(True)
-                  # Perbaiki baris 191-196 jika ada string terpotong
-                  new_lines = []
-                  skip = 0
-                  for i, line in enumerate(lines):
-                      if skip > 0:
-                          skip -= 1
-                          continue
-                      if i == 191 and '"' in line and line.count('"') % 2 == 1:
-                          # Gabungkan dengan baris berikutnya sampai tanda kutip tutup ditemukan
-                          combined = line.rstrip("\r\n")
-                          j = i + 1
-                          while j < len(lines):
-                              nxt = lines[j].strip()
-                              combined += "\\n" + nxt
-                              skip += 1
-                              if '"' in nxt:
-                                  break
-                              j += 1
-                          new_lines.append(combined + "\n")
-                      else:
-                          new_lines.append(line)
+              fixed = re.sub(r'(?<!")"(?!")((?:\\.|[^"\\])*)"(?!")', fix_multiline_str, text, flags=re.DOTALL)
+
+              if fixed != text:
+                  print(f"Berhasil memperbaiki string multiline di: {path}")
                   with open(path, "w", encoding="utf-8") as f:
-                      f.writelines(new_lines)
+                      f.write(fixed)
           EOF
 
       - name: Build APK
