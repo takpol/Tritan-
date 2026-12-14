@@ -1,4 +1,4 @@
-name: Build Tritan Kotlin APK v3 (Anti-Potong URL)
+name: Build Tritan Kotlin APK v3 (Fast Full-Song API)
 
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Ekstrak, Tambal Sintaks & Pasang API Anti-Potong + Build APK
+      - name: Ekstrak, Tambal Sintaks & Pasang Jamendo Full-Song API + Build APK
         run: |
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           unzip -q "$ZIP" -d extracted_kotlin
@@ -56,7 +56,7 @@ jobs:
               with open(path, "w", encoding="utf-8") as f:
                   f.write(fixed)
 
-          # 2. Pasang Audius Full Song API + Deezer Chart API (URL dirakit dinamis agar 100% utuh)
+          # 2. Pasang Jamendo Full-Song Pop API (100% Full Track, Cepat, & Semua Lagu Aktif)
           api_files = glob.glob("extracted_kotlin/**/PopMusicApi.kt", recursive=True)
           if api_files:
               new_api = '''package com.arya.musicplayer.data
@@ -78,52 +78,42 @@ jobs:
           )
 
           object PopMusicApi {
-              private fun buildAudiusHost(): String {
-                  return "https://" + "discoveryprovider" + "." + "audius" + ".co"
-              }
+              private const val JAMENDO_CLIENT_ID = "56d30c95"
 
-              private fun buildDeezerHost(): String {
-                  return "https://" + "api" + "." + "deezer" + ".com"
-              }
-
-              suspend fun getHomePopSongs(query: String = "Pop"): List<PopTrack> =
+              suspend fun getHomePopSongs(query: String = "pop"): List<PopTrack> =
                   withContext(Dispatchers.IO) {
-                      val cleanQuery = if (query.isBlank() || query == "Top Pop Songs Playlist" || query == "English Pop Hits") "Pop" else query
+                      val cleanQuery = if (query.isBlank() || query == "Top Pop Songs Playlist" || query == "English Pop Hits") "pop" else query
                       val encoded = URLEncoder.encode(cleanQuery, "UTF-8")
+                      val host = "https://" + "api" + "." + "jamendo" + ".com"
 
-                      // 1. Sumber Utama: Audius API (Full Track Streaming Tanpa Limit 30 Detik)
+                      // 1. Sumber Utama: Jamendo Official API (100% Lagu Penuh MP3, CDN Cepat, Nol Lagu Terkunci)
                       try {
-                          val host = buildAudiusHost()
-                          val endpoint = if (cleanQuery.equals("Pop", ignoreCase = true)) {
-                              "$host/v1/tracks/trending?genre=Pop&limit=30&app_name=AryaMusic"
+                          val apiUrl = if (cleanQuery.equals("pop", ignoreCase = true)) {
+                              "$host/v3.0/tracks/?client_id=$JAMENDO_CLIENT_ID&format=json&limit=35&tags=pop&order=popularity_week&audioformat=mp32&imagesize=500"
                           } else {
-                              "$host/v1/tracks/search?query=$encoded&limit=30&app_name=AryaMusic"
+                              "$host/v3.0/tracks/?client_id=$JAMENDO_CLIENT_ID&format=json&limit=35&namesearch=$encoded&order=popularity_total&audioformat=mp32&imagesize=500"
                           }
-                          val conn = URL(endpoint).openConnection() as HttpURLConnection
+                          val conn = URL(apiUrl).openConnection() as HttpURLConnection
                           conn.requestMethod = "GET"
                           conn.setRequestProperty("Accept", "application/json")
-                          conn.connectTimeout = 8000
-                          conn.readTimeout = 8000
+                          conn.connectTimeout = 5000
+                          conn.readTimeout = 5000
 
                           if (conn.responseCode == 200) {
                               val body = conn.inputStream.bufferedReader().readText()
                               val json = JSONObject(body)
-                              val data = json.optJSONArray("data")
-                              if (data != null && data.length() > 0) {
+                              val results = json.optJSONArray("results")
+                              if (results != null && results.length() > 0) {
                                   val list = mutableListOf<PopTrack>()
-                                  for (i in 0 until data.length()) {
-                                      val item = data.getJSONObject(i)
-                                      val trackId = item.optString("id", "")
-                                      val title = item.optString("title", "Pop Hit")
-                                      val userObj = item.optJSONObject("user")
-                                      val artist = userObj?.optString("name", "Pop Artist") ?: "Pop Artist"
-                                      val artworkObj = item.optJSONObject("artwork")
-                                      val cover = artworkObj?.optString("480x480", artworkObj.optString("150x150", "")) ?: ""
+                                  for (i in 0 until results.length()) {
+                                      val item = results.getJSONObject(i)
+                                      val audio = item.optString("audio", "")
+                                      val title = item.optString("name", "Pop Hit")
+                                      val artist = item.optString("artist_name", "Pop Artist")
+                                      val cover = item.optString("album_image", item.optString("image", ""))
                                       val duration = item.optLong("duration", 180L)
-                                      val streamLink = "$host/v1/tracks/$trackId/stream?app_name=AryaMusic"
-
-                                      if (trackId.isNotEmpty()) {
-                                          list.add(PopTrack(streamLink, title, artist, cover, streamLink, duration))
+                                      if (audio.isNotEmpty() && duration > 45L) {
+                                          list.add(PopTrack(audio, title, artist, cover, audio, duration))
                                       }
                                   }
                                   if (list.isNotEmpty()) return@withContext list
@@ -131,17 +121,13 @@ jobs:
                           }
                       } catch (_: Exception) { }
 
-                      // 2. Cadangan Super Stabil: Deezer Global Pop Chart API
+                      // 2. Cadangan: Audius Discovery Provider 2 (Lagu Indie Penuh)
                       try {
-                          val dzHost = buildDeezerHost()
-                          val dzUrl = if (cleanQuery.equals("Pop", ignoreCase = true)) {
-                              "$dzHost/chart/0/tracks?limit=30"
-                          } else {
-                              "$dzHost/search?q=$encoded&limit=30"
-                          }
-                          val conn = URL(dzUrl).openConnection() as HttpURLConnection
-                          conn.connectTimeout = 8000
-                          conn.readTimeout = 8000
+                          val audHost = "https://" + "discoveryprovider2" + "." + "audius" + ".co"
+                          val audUrl = "$audHost/v1/tracks/trending?genre=Pop&limit=30&app_name=AryaMusic"
+                          val conn = URL(audUrl).openConnection() as HttpURLConnection
+                          conn.connectTimeout = 4000
+                          conn.readTimeout = 4000
                           if (conn.responseCode == 200) {
                               val json = JSONObject(conn.inputStream.bufferedReader().readText())
                               val data = json.optJSONArray("data")
@@ -149,13 +135,15 @@ jobs:
                                   val list = mutableListOf<PopTrack>()
                                   for (i in 0 until data.length()) {
                                       val item = data.getJSONObject(i)
-                                      val audio = item.optString("preview", "")
+                                      if (item.optBoolean("is_stream_gated", false)) continue
+                                      val trackId = item.optString("id", "")
                                       val title = item.optString("title", "Pop Hit")
-                                      val artist = item.optJSONObject("artist")?.optString("name", "Pop Artist") ?: "Pop Artist"
-                                      val cover = item.optJSONObject("album")?.optString("cover_big", "") ?: ""
-                                      val duration = item.optLong("duration", 30L)
-                                      if (audio.isNotEmpty()) {
-                                          list.add(PopTrack(audio, title, artist, cover, audio, duration))
+                                      val artist = item.optJSONObject("user")?.optString("name", "Pop Artist") ?: "Pop Artist"
+                                      val cover = item.optJSONObject("artwork")?.optString("480x480", "") ?: ""
+                                      val duration = item.optLong("duration", 180L)
+                                      val stream = "$audHost/v1/tracks/$trackId/stream?app_name=AryaMusic"
+                                      if (trackId.isNotEmpty() && duration > 45L) {
+                                          list.add(PopTrack(stream, title, artist, cover, stream, duration))
                                       }
                                   }
                                   if (list.isNotEmpty()) return@withContext list
