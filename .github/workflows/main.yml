@@ -18,12 +18,12 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
-      - name: Setup Gradle 8.7
+      - name: Setup Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.11.1'
 
-      - name: Siapkan Proyek (Single File / ZIP / Folder)
+      - name: Siapkan Proyek
         run: |
           if [ -f "build_project.py" ]; then
             python3 build_project.py
@@ -35,19 +35,14 @@ jobs:
 
       - name: Cari Folder Gradle & Build APK
         run: |
-          GRADLE_FILE=$(find . -maxdepth 4 -name "build.gradle*" | head -n 1)
+          GRADLE_FILE=$(find . -maxdepth 4 -name "settings.gradle*" | head -n 1)
           if [ -z "$GRADLE_FILE" ]; then
-            echo "Error: File build.gradle tidak ditemukan!"
-            exit 1
+            GRADLE_FILE=$(find . -maxdepth 4 -name "build.gradle*" | head -n 1)
           fi
           PROJECT_DIR=$(dirname "$GRADLE_FILE")
+          echo "Membangun APK di: $PROJECT_DIR"
           cd "$PROJECT_DIR"
-          if [ -f "gradlew" ]; then
-            chmod +x gradlew
-            ./gradlew assembleDebug
-          else
-            gradle assembleDebug
-          fi
+          gradle assembleDebug
 
       - name: Upload APK ke Artifacts
         uses: actions/upload-artifact@v4
