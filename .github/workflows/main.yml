@@ -1,5 +1,4 @@
-name: Build Tritan Kotlin APK
-
+name: Build Tritan Kotlin APK 
 on:
   push:
     branches: [ main, master ]
