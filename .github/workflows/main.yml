@@ -12,42 +12,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'zulu'
-          java-version: '17'
-
-      - name: Setup Gradle 8.11.1
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-
-      - name: Siapkan Proyek
+      - name: Ekstrak & Intip Baris Error
         run: |
-          if [ -f "build_project.py" ]; then
-            python3 build_project.py
-          elif [ -f "build_project.sh" ]; then
-            bash build_project.sh
-          elif ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1) && [ -n "$ZIP" ]; then
-            unzip -q "$ZIP" -d extracted_kotlin
-          fi
-
-      - name: Cari Folder Gradle & Build APK
-        run: |
-          GRADLE_FILE=$(find . -maxdepth 4 -name "settings.gradle*" | head -n 1)
-          if [ -z "$GRADLE_FILE" ]; then
-            GRADLE_FILE=$(find . -maxdepth 4 -name "build.gradle*" | head -n 1)
-          fi
-          PROJECT_DIR=$(dirname "$GRADLE_FILE")
-          echo "Membangun APK di: $PROJECT_DIR"
-          cd "$PROJECT_DIR"
-          gradle assembleDebug
-
-      - name: Upload APK ke Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: Tritan-Musik-APK
-          path: "**/*.apk"
-          if-no-files-found: error
+          ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          unzip -q "$ZIP" -d extracted_kotlin
+          echo "=== ISI EXPLORESCREEN.KT (185-205) ==="
+          nl -ba $(find extracted_kotlin -name "ExploreScreen.kt") | sed -n '185,205p'
+          echo "=== ISI FULLPLAYERSCREEN.KT (415-435) ==="
+          nl -ba $(find extracted_kotlin -name "FullPlayerScreen.kt") | sed -n '415,435p'
           
