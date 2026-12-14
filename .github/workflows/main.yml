@@ -23,7 +23,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Ekstrak ZIP & Perbaiki Tanda Kutip Otomatis
+      - name: Ekstrak & Perbaiki Sintaks Otomatis
         run: |
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           unzip -q "$ZIP" -d extracted_kotlin
@@ -37,15 +37,18 @@ jobs:
               changed = False
               for i, line in enumerate(lines):
                   stripped = line.rstrip("\r\n")
-                  # Lewati baris komentar atau triple-quote
                   if stripped.strip().startswith("//") or '"""' in stripped:
                       continue
-                  # Hitung tanda kutip yang tidak di-escape
                   clean = re.sub(r'\\.', '', stripped)
                   if clean.count('"') % 2 == 1:
-                      lines[i] = stripped + '"\n'
+                      if stripped.endswith(','):
+                          lines[i] = stripped[:-1] + '",\n'
+                      else:
+                          lines[i] = stripped + '"\n'
                       changed = True
-                      print(f"Auto-fixed {path} baris {i+1}: {lines[i].strip()}")
+                  elif stripped.endswith(',"') and not stripped.endswith('\\,"'):
+                      lines[i] = stripped[:-2] + '",\n'
+                      changed = True
               if changed:
                   with open(path, "w", encoding="utf-8") as f:
                       f.writelines(lines)
@@ -56,7 +59,12 @@ jobs:
           GRADLE_FILE=$(find extracted_kotlin -maxdepth 4 -name "settings.gradle*" | head -n 1)
           PROJECT_DIR=$(dirname "$GRADLE_FILE")
           cd "$PROJECT_DIR"
-          gradle assembleDebug
+          gradle assembleDebug || {
+            echo "=== CEK BARIS ERROR ==="
+            nl -ba $(find . -name "ExploreScreen.kt") | sed -n '190,196p'
+            nl -ba $(find . -name "FullPlayerScreen.kt") | sed -n '420,430p'
+            exit 1
+          }
 
       - name: Upload APK ke Artifacts
         uses: actions/upload-artifact@v4
