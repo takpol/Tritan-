@@ -1,4 +1,4 @@
-name: Build Tritan Kotlin APK
+name: Build Tritan Kotlin APK (Auto-Fix)
 
 on:
   push:
@@ -12,12 +12,56 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Ekstrak & Intip Baris Error
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Setup Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Ekstrak ZIP & Perbaiki Tanda Kutip Otomatis
         run: |
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           unzip -q "$ZIP" -d extracted_kotlin
-          echo "=== ISI EXPLORESCREEN.KT (185-205) ==="
-          nl -ba $(find extracted_kotlin -name "ExploreScreen.kt") | sed -n '185,205p'
-          echo "=== ISI FULLPLAYERSCREEN.KT (415-435) ==="
-          nl -ba $(find extracted_kotlin -name "FullPlayerScreen.kt") | sed -n '415,435p'
+
+          python3 - << 'EOF'
+          import glob, re
+
+          for path in glob.glob("extracted_kotlin/**/*.kt", recursive=True):
+              with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                  lines = f.readlines()
+              changed = False
+              for i, line in enumerate(lines):
+                  stripped = line.rstrip("\r\n")
+                  # Lewati baris komentar atau triple-quote
+                  if stripped.strip().startswith("//") or '"""' in stripped:
+                      continue
+                  # Hitung tanda kutip yang tidak di-escape
+                  clean = re.sub(r'\\.', '', stripped)
+                  if clean.count('"') % 2 == 1:
+                      lines[i] = stripped + '"\n'
+                      changed = True
+                      print(f"Auto-fixed {path} baris {i+1}: {lines[i].strip()}")
+              if changed:
+                  with open(path, "w", encoding="utf-8") as f:
+                      f.writelines(lines)
+          EOF
+
+      - name: Build APK
+        run: |
+          GRADLE_FILE=$(find extracted_kotlin -maxdepth 4 -name "settings.gradle*" | head -n 1)
+          PROJECT_DIR=$(dirname "$GRADLE_FILE")
+          cd "$PROJECT_DIR"
+          gradle assembleDebug
+
+      - name: Upload APK ke Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tritan-Musik-APK
+          path: "**/*.apk"
+          if-no-files-found: error
           
