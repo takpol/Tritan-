@@ -1,4 +1,4 @@
-name: Intip HomeScreen & ViewModel
+name: Build Tritan Kotlin APK
 
 on:
   push:
@@ -6,15 +6,69 @@ on:
   workflow_dispatch:
 
 jobs:
-  inspect:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Baca HomeScreen dan ViewModel
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Ekstrak & Build APK
         run: |
-          unzip -q "arya-music-player.zip" -d extracted_kotlin
-          echo "=== MUSICVIEWMODEL ==="
-          cat $(find extracted_kotlin -name "*ViewModel*.kt" | head -n 1)
-          echo "=== HOMESCREEN ==="
-          cat $(find extracted_kotlin -name "HomeScreen.kt" | head -n 1)
+          ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          unzip -q "$ZIP" -d extracted_kotlin
+
+          API_FILE=$(find extracted_kotlin -name "PopMusicApi.kt" | head -n 1)
+          if [ -n "$API_FILE" ]; then
+            sed -i 's|"https://kavin.rocks"|"https://kavin.rocks"|g' "$API_FILE"
+            sed -i 's|"https://adminforge.de"|"https://adminforge.de"|g' "$API_FILE"
+            sed -i 's|"https://private.coffee"|"https://private.coffee"|g' "$API_FILE"
+          fi
+
+          python3 - << 'EOF'
+          import glob, re
+
+          for path in glob.glob("extracted_kotlin/**/*.kt", recursive=True):
+              with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                  text = f.read()
+
+              def fix_multiline_str(m):
+                  inner = m.group(1)
+                  if "\n" not in inner and "\r" not in inner:
+                      return m.group(0)
+                  lines = [line.strip() for line in inner.splitlines()]
+                  joined = chr(92) + "n"
+                  return '"' + joined.join(lines) + '"'
+
+              fixed = re.sub(r'(?<!")"(?!")((?:\\.|[^"\\])*)"(?!")', fix_multiline_str, text, flags=re.DOTALL)
+
+              if path.endswith("ExploreScreen.kt"):
+                  lines = fixed.splitlines(True)
+                  for idx in range(210, min(216, len(lines))):
+                      if "Text(" in lines[idx] and idx + 1 < len(lines):
+                          indent = lines[idx+1][:len(lines[idx+1]) - len(lines[idx+1].lstrip())]
+                          lines[idx+1] = indent + 'text = "Musik Lokal & Online",\n'
+                          break
+                  fixed = "".join(lines)
+
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(fixed)
+          EOF
+
+          PROJECT_DIR=$(dirname "$(find extracted_kotlin -maxdepth 4 -name 'settings.gradle*' | head -n 1)")
+          cd "$PROJECT_DIR"
+          gradle assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tritan-Musik-APK
+          path: "**/*.apk"
+          if-no-files-found: error
           
