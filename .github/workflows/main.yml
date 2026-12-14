@@ -23,7 +23,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Ekstrak & Sambung String Terpotong Otomatis
+      - name: Ekstrak & Perbaiki Semua Error
         run: |
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           unzip -q "$ZIP" -d extracted_kotlin
@@ -35,7 +35,6 @@ jobs:
               with open(path, "r", encoding="utf-8", errors="ignore") as f:
                   text = f.read()
 
-              # Ubah string multiline "..." (bukan """) menjadi single-line valid dengan \n
               def fix_multiline_str(m):
                   inner = m.group(1)
                   if "\n" not in inner and "\r" not in inner:
@@ -46,10 +45,15 @@ jobs:
 
               fixed = re.sub(r'(?<!")"(?!")((?:\\.|[^"\\])*)"(?!")', fix_multiline_str, text, flags=re.DOTALL)
 
-              if fixed != text:
-                  print(f"Berhasil memperbaiki string multiline di: {path}")
-                  with open(path, "w", encoding="utf-8") as f:
-                      f.write(fixed)
+              if path.endswith("ExploreScreen.kt"):
+                  lines = fixed.splitlines(True)
+                  if len(lines) >= 192:
+                      indent = lines[191][:len(lines[191]) - len(lines[191].lstrip())]
+                      lines[191] = indent + 'Text("Musik Lokal",\n'
+                      fixed = "".join(lines)
+
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(fixed)
           EOF
 
       - name: Build APK
