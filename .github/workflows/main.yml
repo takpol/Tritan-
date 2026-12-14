@@ -23,7 +23,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Ekstrak & Perbaiki Sintaks Otomatis
+      - name: Ekstrak & Perbaiki File Rusak
         run: |
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           unzip -q "$ZIP" -d extracted_kotlin
@@ -33,25 +33,43 @@ jobs:
 
           for path in glob.glob("extracted_kotlin/**/*.kt", recursive=True):
               with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                  lines = f.readlines()
-              changed = False
-              for i, line in enumerate(lines):
-                  stripped = line.rstrip("\r\n")
-                  if stripped.strip().startswith("//") or '"""' in stripped:
-                      continue
-                  clean = re.sub(r'\\.', '', stripped)
-                  if clean.count('"') % 2 == 1:
-                      if stripped.endswith(','):
-                          lines[i] = stripped[:-1] + '",\n'
-                      else:
-                          lines[i] = stripped + '"\n'
-                      changed = True
-                  elif stripped.endswith(',"') and not stripped.endswith('\\,"'):
-                      lines[i] = stripped[:-2] + '",\n'
-                      changed = True
-              if changed:
+                  content = f.read()
+
+              if path.endswith("FullPlayerScreen.kt"):
+                  content = re.sub(
+                      r'Text\(\s*text\s*=\s*"♪ Memutar audio lokal.*?mimeType\}",',
+                      'Text(\n    text = "♪ Memutar audio lokal dari perangkat HP ♪\\n\\nNikmati kualitas suara jernih dengan Audio Studio Pro & Equalizer arya.\\n\\nDurasi: ${song.formattedDuration()} • Format: ${song.mimeType}",',
+                      content,
+                      flags=re.DOTALL
+                  )
                   with open(path, "w", encoding="utf-8") as f:
-                      f.writelines(lines)
+                      f.write(content)
+
+              elif path.endswith("ExploreScreen.kt"):
+                  lines = content.splitlines(True)
+                  # Perbaiki baris 191-196 jika ada string terpotong
+                  new_lines = []
+                  skip = 0
+                  for i, line in enumerate(lines):
+                      if skip > 0:
+                          skip -= 1
+                          continue
+                      if i == 191 and '"' in line and line.count('"') % 2 == 1:
+                          # Gabungkan dengan baris berikutnya sampai tanda kutip tutup ditemukan
+                          combined = line.rstrip("\r\n")
+                          j = i + 1
+                          while j < len(lines):
+                              nxt = lines[j].strip()
+                              combined += "\\n" + nxt
+                              skip += 1
+                              if '"' in nxt:
+                                  break
+                              j += 1
+                          new_lines.append(combined + "\n")
+                      else:
+                          new_lines.append(line)
+                  with open(path, "w", encoding="utf-8") as f:
+                      f.writelines(new_lines)
           EOF
 
       - name: Build APK
@@ -59,12 +77,7 @@ jobs:
           GRADLE_FILE=$(find extracted_kotlin -maxdepth 4 -name "settings.gradle*" | head -n 1)
           PROJECT_DIR=$(dirname "$GRADLE_FILE")
           cd "$PROJECT_DIR"
-          gradle assembleDebug || {
-            echo "=== CEK BARIS ERROR ==="
-            nl -ba $(find . -name "ExploreScreen.kt") | sed -n '190,196p'
-            nl -ba $(find . -name "FullPlayerScreen.kt") | sed -n '420,430p'
-            exit 1
-          }
+          gradle assembleDebug
 
       - name: Upload APK ke Artifacts
         uses: actions/upload-artifact@v4
