@@ -28,7 +28,7 @@ jobs:
           python3 - << 'EOF'
           import glob, re
 
-          # 1. Perbaiki string multiline, ExploreScreen baris 248 & MusicViewModel Regex LRC
+          # 1. Perbaiki string multiline, ExploreScreen baris 248 & MusicViewModel baris 226-267
           for path in glob.glob("extracted_kotlin/**/*.kt", recursive=True):
               with open(path, "r", encoding="utf-8", errors="ignore") as f:
                   text = f.read()
@@ -56,11 +56,14 @@ jobs:
               elif path.endswith("MusicViewModel.kt"):
                   lines = fixed.splitlines(True)
                   for idx, line in enumerate(lines):
-                      # Baris 226: Regex pembersih tag [00:00.00]
+                      # Baris 226 (index 225): perbaiki .replace(Regex(...), "") sebelum .trim()
                       if idx == 225 and "Regex(" in line:
-                          var_part = line.split("=")[0]
-                          lines[idx] = f'{var_part}= Regex("\\\\[.*?\\\\]")\n'
-                      # Baris 267: Regex penangkap menit, detik, milidetik LRC
+                          indent = line[:len(line) - len(line.lstrip())]
+                          prefix = line.split("Regex(")[0]
+                          lines[idx] = f'{prefix}Regex("\\\\[.*?\\\\]"), "")\n'
+                          if idx + 1 < len(lines) and ".trim()" not in lines[idx+1] and '")' in lines[idx+1]:
+                              lines[idx+1] = f'{indent}// patched\n'
+                      # Baris 267 (index 266): Regex penangkap menit, detik, milidetik LRC
                       elif idx == 266 and "Regex(" in line:
                           var_part = line.split("=")[0]
                           lines[idx] = f'{var_part}= Regex("\\\\[(\\\\d+):(\\\\d+)(?:\\\\.(\\\\d+))?\\\\]")\n'
