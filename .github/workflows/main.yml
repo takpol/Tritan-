@@ -1,4 +1,4 @@
-name: Build Tritan Kotlin APK v4 (Real Pop Catalog)
+name: Build Tritan Kotlin APK v4 (YouTube Music)
 
 on:
   push:
@@ -10,178 +10,129 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-
-      - name: Ekstrak, Tambal Sintaks & Pasang Real Pop Catalog API + Build APK
+      - name: Ekstrak, Tambal & Pasang YouTube Music API + Build APK
         run: |
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           unzip -q "$ZIP" -d extracted_kotlin
-
           python3 - << 'EOF'
           import glob, re
-
           for path in glob.glob("extracted_kotlin/**/*.kt", recursive=True):
               with open(path, "r", encoding="utf-8", errors="ignore") as f:
                   text = f.read()
-
-              def fix_multiline_str(m):
+              def fix_str(m):
                   inner = m.group(1)
                   if "\n" not in inner and "\r" not in inner:
                       return m.group(0)
-                  lines = [line.strip() for line in inner.splitlines()]
-                  joined = chr(92) + "n"
-                  return '"' + joined.join(lines) + '"'
-
-              fixed = re.sub(r'(?<!")"(?!")((?:\\.|[^"\\])*)"(?!")', fix_multiline_str, text, flags=re.DOTALL)
-
+                  return '"' + (chr(92) + "n").join(l.strip() for l in inner.splitlines()) + '"'
+              fixed = re.sub(r'(?<!")"(?!")((?:\\.|[^"\\])*)"(?!")', fix_str, text, flags=re.DOTALL)
               if path.endswith("ExploreScreen.kt"):
                   lines = fixed.splitlines(True)
                   if len(lines) >= 248:
-                      indent = lines[247][:len(lines[247]) - len(lines[247].lstrip())]
-                      if "Text(" in lines[246]:
-                          lines[247] = indent + 'text = "Musik Lokal & Online",\n'
-                      else:
-                          lines[247] = indent + 'Text(text = "Musik Lokal & Online",\n'
+                      ind = lines[247][:len(lines[247]) - len(lines[247].lstrip())]
+                      lines[247] = ind + ('text = "Musik Lokal & Online",\n' if "Text(" in lines[246] else 'Text(text = "Musik Lokal & Online",\n')
                   fixed = "".join(lines)
-
               elif path.endswith("MusicViewModel.kt"):
                   lines = fixed.splitlines(True)
                   for idx, line in enumerate(lines):
                       if idx == 225 and "Regex(" in line:
-                          indent = line[:len(line) - len(line.lstrip())]
-                          prefix = line.split("Regex(")[0]
-                          lines[idx] = f'{prefix}Regex("\\\\[.*?\\\\]"), "")\n'
+                          ind = line[:len(line) - len(line.lstrip())]
+                          lines[idx] = f'{line.split("Regex(")[0]}Regex("\\\\[.*?\\\\]"), "")\n'
                           if idx + 1 < len(lines) and ".trim()" not in lines[idx+1] and '")' in lines[idx+1]:
-                              lines[idx+1] = f'{indent}// patched\n'
+                              lines[idx+1] = f'{ind}// ok\n'
                       elif idx == 266 and "Regex(" in line:
-                          var_part = line.split("=")[0]
-                          lines[idx] = f'{var_part}= Regex("\\\\[(\\\\d+):(\\\\d+)(?:\\\\.(\\\\d+))?\\\\]")\n'
+                          lines[idx] = f'{line.split("=")[0]}= Regex("\\\\[(\\\\d+):(\\\\d+)(?:\\\\.(\\\\d+))?\\\\]")\n'
                       elif idx in (251, 252, 253) and ("errorMessage" in line or "Lirik" in line):
-                          indent = line[:len(line) - len(line.lstrip())]
-                          lines[idx] = f'{indent}errorMessage = "Lirik tidak tersedia untuk lagu ini"\n'
+                          ind = line[:len(line) - len(line.lstrip())]
+                          lines[idx] = f'{ind}errorMessage = "Lirik tidak tersedia"\n'
                   fixed = "".join(lines)
-
               with open(path, "w", encoding="utf-8") as f:
                   f.write(fixed)
 
           api_files = glob.glob("extracted_kotlin/**/PopMusicApi.kt", recursive=True)
           if api_files:
-              new_api = '''package com.arya.musicplayer.data
-
+              code = '''package com.arya.musicplayer.data
           import kotlinx.coroutines.Dispatchers
           import kotlinx.coroutines.withContext
+          import org.json.JSONArray
           import org.json.JSONObject
           import java.net.HttpURLConnection
           import java.net.URL
           import java.net.URLEncoder
 
-          data class PopTrack(
-              val id: String,
-              val title: String,
-              val artist: String,
-              val coverUrl: String,
-              val streamUrl: String,
-              val durationSec: Long
-          )
+          data class PopTrack(val id: String, val title: String, val artist: String, val coverUrl: String, val streamUrl: String, val durationSec: Long)
 
           object PopMusicApi {
-              private fun getSaavnMirrors(): List<String> {
-                  return listOf(
-                      "https://" + "saavn" + "." + "sumit" + ".co",
-                      "https://" + "saavn" + "." + "dev",
-                      "https://" + "jiosaavn-api-privatecvc2" + "." + "vercel" + ".app"
-                  )
-              }
-
-              suspend fun getHomePopSongs(query: String = "English Pop Hits"): List<PopTrack> =
-                  withContext(Dispatchers.IO) {
-                      val searchQuery = if (query.isBlank() || query == "Top Pop Songs Playlist" || query.equals("pop", ignoreCase = true)) {
-                          "English Pop Hits"
-                      } else {
-                          query
-                      }
-                      val encoded = URLEncoder.encode(searchQuery, "UTF-8")
-
-                      for (base in getSaavnMirrors()) {
-                          try {
-                              val fullUrl = if (base.contains("vercel")) {
-                                  "$base/search/songs?query=$encoded&limit=30"
-                              } else {
-                                  "$base/api/search/songs?query=$encoded&limit=30"
+              private fun hosts() = listOf(
+                  "https://" + "iv" + "." + "ggtyler" + ".dev",
+                  "https://" + "invidious" + "." + "nerdvpn" + ".de",
+                  "https://" + "inv" + "." + "nadeko" + ".net",
+                  "https://" + "yewtu" + ".be"
+              )
+              suspend fun getHomePopSongs(query: String = "Top Pop Hits Official Audio"): List<PopTrack> = withContext(Dispatchers.IO) {
+                  val q = if (query.isBlank() || query == "Top Pop Songs Playlist" || query.equals("pop", true) || query == "English Pop Hits") "Top Pop Hits Official Audio" else "$query Official Audio"
+                  val enc = URLEncoder.encode(q, "UTF-8")
+                  for (h in hosts()) {
+                      try {
+                          val c = URL("$h/api/v1/search?q=$enc&type=video").openConnection() as HttpURLConnection
+                          c.setRequestProperty("User-Agent", "Mozilla/5.0")
+                          c.connectTimeout = 5000; c.readTimeout = 5000
+                          if (c.responseCode == 200) {
+                              val arr = JSONArray(c.inputStream.bufferedReader().readText())
+                              val list = mutableListOf<PopTrack>()
+                              for (i in 0 until minOf(arr.length(), 25)) {
+                                  val it = arr.getJSONObject(i)
+                                  val vid = it.optString("videoId", "")
+                                  val dur = it.optLong("lengthSeconds", 180L)
+                                  val th = it.optJSONArray("videoThumbnails")
+                                  var cov = if (th != null && th.length() > 0) th.getJSONObject(0).optString("url", "") else ""
+                                  if (cov.startsWith("/")) cov = "$h$cov"
+                                  if (vid.isNotEmpty() && dur > 45L) list.add(PopTrack("$h|$vid", it.optString("title", "Pop"), it.optString("author", "Artist"), cov, "", dur))
                               }
-                              val conn = URL(fullUrl).openConnection() as HttpURLConnection
-                              conn.requestMethod = "GET"
-                              conn.setRequestProperty("Accept", "application/json")
-                              conn.setRequestProperty("User-Agent", "Mozilla/5.0")
-                              conn.connectTimeout = 6000
-                              conn.readTimeout = 6000
-
-                              if (conn.responseCode == 200) {
-                                  val body = conn.inputStream.bufferedReader().readText()
-                                  val json = JSONObject(body)
-                                  val results = json.optJSONObject("data")?.optJSONArray("results")
-                                  if (results != null && results.length() > 0) {
-                                      val list = mutableListOf<PopTrack>()
-                                      for (i in 0 until results.length()) {
-                                          val item = results.getJSONObject(i)
-                                          val dlUrls = item.optJSONArray("downloadUrl")
-                                          var audioUrl = ""
-                                          if (dlUrls != null && dlUrls.length() > 0) {
-                                              val lastObj = dlUrls.getJSONObject(dlUrls.length() - 1)
-                                              audioUrl = lastObj.optString("url", lastObj.optString("link", ""))
-                                          }
-                                          val imgs = item.optJSONArray("image")
-                                          var coverUrl = ""
-                                          if (imgs != null && imgs.length() > 0) {
-                                              val lastImg = imgs.getJSONObject(imgs.length() - 1)
-                                              coverUrl = lastImg.optString("url", lastImg.optString("link", ""))
-                                          }
-                                          val primary = item.optJSONObject("artists")?.optJSONArray("primary")
-                                          val artistName = if (primary != null && primary.length() > 0) {
-                                              primary.getJSONObject(0).optString("name", "Pop Artist")
-                                          } else {
-                                              item.optString("primaryArtists", "Pop Artist")
-                                          }
-                                          val duration = item.optString("duration", "180").toLongOrNull() ?: 180L
-                                          val cleanTitle = item.optString("name", "Pop Hit")
-                                              .replace("&quot;", "\\"")
-                                              .replace("&amp;", "&")
-                                              .replace("&#039;", "'")
-
-                                          if (audioUrl.isNotEmpty()) {
-                                              list.add(PopTrack(audioUrl, cleanTitle, artistName, coverUrl, audioUrl, duration))
-                                          }
-                                      }
-                                      if (list.isNotEmpty()) return@withContext list
-                                  }
-                              }
-                          } catch (_: Exception) { }
-                      }
-
-                      emptyList()
+                              if (list.isNotEmpty()) return@withContext list
+                          }
+                      } catch (_: Exception) {}
                   }
-
-              suspend fun resolveAudioStreamUrl(videoId: String): String {
-                  return if (videoId.startsWith("http")) videoId else ""
+                  emptyList()
+              }
+              suspend fun resolveAudioStreamUrl(videoId: String): String = withContext(Dispatchers.IO) {
+                  if (videoId.startsWith("http") && !videoId.contains("|")) return@withContext videoId
+                  val p = videoId.split("|")
+                  val tid = if (p.size == 2) p[1] else videoId
+                  val srvs = if (p.size == 2) listOf(p[0]) + hosts() else hosts()
+                  for (h in srvs.distinct()) {
+                      try {
+                          val c = URL("$h/api/v1/videos/$tid").openConnection() as HttpURLConnection
+                          c.setRequestProperty("User-Agent", "Mozilla/5.0")
+                          c.connectTimeout = 5000; c.readTimeout = 5000
+                          if (c.responseCode == 200) {
+                              val j = JSONObject(c.inputStream.bufferedReader().readText())
+                              val ad = j.optJSONArray("adaptiveFormats")
+                              if (ad != null) for (i in 0 until ad.length()) {
+                                  val f = ad.getJSONObject(i)
+                                  if (f.optString("type").startsWith("audio/") && f.optString("url").isNotEmpty()) return@withContext f.getString("url")
+                              }
+                              val fm = j.optJSONArray("formatStreams")
+                              if (fm != null && fm.length() > 0) return@withContext fm.getJSONObject(fm.length() - 1).optString("url", "")
+                          }
+                      } catch (_: Exception) {}
+                  }
+                  ""
               }
           }
           '''
               with open(api_files[0], "w", encoding="utf-8") as f:
-                  f.write("\n".join(line[10:] if line.startswith("          ") else line for line in new_api.splitlines()))
+                  f.write("\n".join(l[10:] if l.startswith("          ") else l for l in code.splitlines()))
           EOF
-
           PROJECT_DIR=$(dirname "$(find extracted_kotlin -maxdepth 4 -name 'settings.gradle*' | head -n 1)")
           cd "$PROJECT_DIR"
           gradle assembleDebug
-
       - uses: actions/upload-artifact@v4
         with:
           name: Tritan-Musik-APK-v4
