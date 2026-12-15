@@ -1,4 +1,4 @@
-name: Build Tritan Kotlin APK v4 (Fast Deezer + Full Audio)
+name: Build Tritan Kotlin APK v6 (NewPipe Full Song)
 
 on:
   push:
@@ -17,7 +17,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - name: Ekstrak, Tambal & Pasang Deezer + Audius Hybrid API + Build APK
+      - name: Ekstrak, Tambal Sintaks & Build APK v6
         run: |
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           unzip -q "$ZIP" -d extracted_kotlin
@@ -32,100 +32,15 @@ jobs:
                       return m.group(0)
                   return '"' + (chr(92) + "n").join(l.strip() for l in inner.splitlines()) + '"'
               fixed = re.sub(r'(?<!")"(?!")((?:\\.|[^"\\])*)"(?!")', fix_str, text, flags=re.DOTALL)
-              if path.endswith("MusicViewModel.kt"):
-                  lines = fixed.splitlines(True)
-                  for idx, line in enumerate(lines):
-                      if idx == 225 and "Regex(" in line:
-                          ind = line[:len(line) - len(line.lstrip())]
-                          lines[idx] = f'{line.split("Regex(")[0]}Regex("\\\\[.*?\\\\]"), "")\n'
-                          if idx + 1 < len(lines) and ".trim()" not in lines[idx+1] and '")' in lines[idx+1]:
-                              lines[idx+1] = f'{ind}// ok\n'
-                      elif idx == 266 and "Regex(" in line:
-                          lines[idx] = f'{line.split("=")[0]}= Regex("\\\\[(\\\\d+):(\\\\d+)(?:\\\\.(\\\\d+))?\\\\]")\n'
-                      elif idx in (251, 252, 253) and ("errorMessage" in line or "Lirik" in line):
-                          ind = line[:len(line) - len(line.lstrip())]
-                          lines[idx] = f'{ind}errorMessage = "Lirik tidak tersedia"\n'
-                  fixed = "".join(lines)
-              elif path.endswith("ExploreScreen.kt"):
-                  fixed = fixed.replace('"$searchQuery"', '\\"$searchQuery\\"')
               with open(path, "w", encoding="utf-8") as f:
                   f.write(fixed)
-
-          api_files = glob.glob("extracted_kotlin/**/PopMusicApi.kt", recursive=True)
-          if api_files:
-              code = '''package com.arya.musicplayer.data
-          import kotlinx.coroutines.Dispatchers
-          import kotlinx.coroutines.withContext
-          import org.json.JSONObject
-          import java.net.HttpURLConnection
-          import java.net.URL
-          import java.net.URLEncoder
-
-          data class PopTrack(val id: String, val title: String, val artist: String, val coverUrl: String, val streamUrl: String, val durationSec: Long)
-
-          object PopMusicApi {
-              suspend fun getHomePopSongs(query: String = "Pop"): List<PopTrack> = withContext(Dispatchers.IO) {
-                  val isDefault = query.isBlank() || query == "Top Pop Songs Playlist" || query.equals("pop", true) || query == "English Pop Hits"
-                  val dzHost = "https://" + "api" + "." + "deezer" + ".com"
-                  val apiUrl = if (isDefault) "$dzHost/chart/0/tracks?limit=35" else "$dzHost/search?q=${URLEncoder.encode(query, "UTF-8")}&limit=35"
-                  try {
-                      val c = URL(apiUrl).openConnection() as HttpURLConnection
-                      c.connectTimeout = 5000; c.readTimeout = 5000
-                      if (c.responseCode == 200) {
-                          val data = JSONObject(c.inputStream.bufferedReader().readText()).optJSONArray("data")
-                          if (data != null && data.length() > 0) {
-                              val list = mutableListOf<PopTrack>()
-                              for (i in 0 until data.length()) {
-                                  val it = data.getJSONObject(i)
-                                  val preview = it.optString("preview", "")
-                                  val title = it.optString("title", "Pop Hit")
-                                  val artist = it.optJSONObject("artist")?.optString("name", "Pop Artist") ?: "Pop Artist"
-                                  val cover = it.optJSONObject("album")?.optString("cover_big", "") ?: ""
-                                  if (preview.isNotEmpty()) {
-                                      list.add(PopTrack("$title|$artist|$preview", title, artist, cover, preview, 180L))
-                                  }
-                              }
-                              if (list.isNotEmpty()) return@withContext list
-                          }
-                      }
-                  } catch (_: Exception) {}
-                  emptyList()
-              }
-
-              suspend fun resolveAudioStreamUrl(videoId: String): String = withContext(Dispatchers.IO) {
-                  if (videoId.startsWith("http")) return@withContext videoId
-                  val parts = videoId.split("|")
-                  if (parts.size < 3) return@withContext ""
-                  val fallbackUrl = parts[2]
-                  try {
-                      val audHost = "https://" + "discoveryprovider2" + "." + "audius" + ".co"
-                      val q = URLEncoder.encode("${parts[0]} ${parts[1]}", "UTF-8")
-                      val c = URL("$audHost/v1/tracks/search?query=$q&limit=3&app_name=AryaMusic").openConnection() as HttpURLConnection
-                      c.connectTimeout = 2500; c.readTimeout = 2500
-                      if (c.responseCode == 200) {
-                          val arr = JSONObject(c.inputStream.bufferedReader().readText()).optJSONArray("data")
-                          if (arr != null && arr.length() > 0) {
-                              val top = arr.getJSONObject(0)
-                              val tid = top.optString("id", "")
-                              if (!top.optBoolean("is_stream_gated", false) && tid.isNotEmpty() && top.optLong("duration", 0L) > 60L) {
-                                  return@withContext "$audHost/v1/tracks/$tid/stream?app_name=AryaMusic"
-                              }
-                          }
-                      }
-                  } catch (_: Exception) {}
-                  fallbackUrl
-              }
-          }
-          '''
-              with open(api_files[0], "w", encoding="utf-8") as f:
-                  f.write("\n".join(l[10:] if l.startswith("          ") else l for l in code.splitlines()))
           EOF
           PROJECT_DIR=$(dirname "$(find extracted_kotlin -maxdepth 4 -name 'settings.gradle*' | head -n 1)")
           cd "$PROJECT_DIR"
           gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: Tritan-Musik-APK-v4
+          name: Tritan-Musik-APK-v6
           path: "**/*.apk"
           if-no-files-found: error
           
