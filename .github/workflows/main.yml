@@ -1,4 +1,4 @@
-name: Build Tritan Kotlin APK v4 (Full-Song Jamendo)
+name: Build Tritan Kotlin APK v4 (Real Pop Catalog)
 
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Ekstrak, Tambal Sintaks & Pasang Jamendo Full-Song API + Build APK
+      - name: Ekstrak, Tambal Sintaks & Pasang Real Pop Catalog API + Build APK
         run: |
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           unzip -q "$ZIP" -d extracted_kotlin
@@ -28,7 +28,6 @@ jobs:
           python3 - << 'EOF'
           import glob, re
 
-          # 1. Perbaiki string multiline, ExploreScreen baris 248 & MusicViewModel baris 226-267
           for path in glob.glob("extracted_kotlin/**/*.kt", recursive=True):
               with open(path, "r", encoding="utf-8", errors="ignore") as f:
                   text = f.read()
@@ -56,18 +55,15 @@ jobs:
               elif path.endswith("MusicViewModel.kt"):
                   lines = fixed.splitlines(True)
                   for idx, line in enumerate(lines):
-                      # Baris 226 (index 225): perbaiki .replace(Regex(...), "") sebelum .trim()
                       if idx == 225 and "Regex(" in line:
                           indent = line[:len(line) - len(line.lstrip())]
                           prefix = line.split("Regex(")[0]
                           lines[idx] = f'{prefix}Regex("\\\\[.*?\\\\]"), "")\n'
                           if idx + 1 < len(lines) and ".trim()" not in lines[idx+1] and '")' in lines[idx+1]:
                               lines[idx+1] = f'{indent}// patched\n'
-                      # Baris 267 (index 266): Regex penangkap menit, detik, milidetik LRC
                       elif idx == 266 and "Regex(" in line:
                           var_part = line.split("=")[0]
                           lines[idx] = f'{var_part}= Regex("\\\\[(\\\\d+):(\\\\d+)(?:\\\\.(\\\\d+))?\\\\]")\n'
-                      # Baris 253: errorMessage di SongLyricsState
                       elif idx in (251, 252, 253) and ("errorMessage" in line or "Lirik" in line):
                           indent = line[:len(line) - len(line.lstrip())]
                           lines[idx] = f'{indent}errorMessage = "Lirik tidak tersedia untuk lagu ini"\n'
@@ -75,9 +71,7 @@ jobs:
 
               with open(path, "w", encoding="utf-8") as f:
                   f.write(fixed)
-
-          # 2. Pasang Jamendo Full-Song Pop API (100% Full Track, Cepat, & Semua Lagu Aktif)
-          api_files = glob.glob("extracted_kotlin/**/PopMusicApi.kt", recursive=True)
+                            api_files = glob.glob("extracted_kotlin/**/PopMusicApi.kt", recursive=True)
           if api_files:
               new_api = '''package com.arya.musicplayer.data
 
@@ -98,76 +92,78 @@ jobs:
           )
 
           object PopMusicApi {
-              private const val JAMENDO_CLIENT_ID = "56d30c95"
+              private fun getSaavnMirrors(): List<String> {
+                  return listOf(
+                      "https://" + "saavn" + "." + "sumit" + ".co",
+                      "https://" + "saavn" + "." + "dev",
+                      "https://" + "jiosaavn-api-privatecvc2" + "." + "vercel" + ".app"
+                  )
+              }
 
-              suspend fun getHomePopSongs(query: String = "pop"): List<PopTrack> =
+              suspend fun getHomePopSongs(query: String = "English Pop Hits"): List<PopTrack> =
                   withContext(Dispatchers.IO) {
-                      val cleanQuery = if (query.isBlank() || query == "Top Pop Songs Playlist" || query == "English Pop Hits") "pop" else query
-                      val encoded = URLEncoder.encode(cleanQuery, "UTF-8")
-                      val host = "https://" + "api" + "." + "jamendo" + ".com"
+                      val searchQuery = if (query.isBlank() || query == "Top Pop Songs Playlist" || query.equals("pop", ignoreCase = true)) {
+                          "English Pop Hits"
+                      } else {
+                          query
+                      }
+                      val encoded = URLEncoder.encode(searchQuery, "UTF-8")
 
-                      try {
-                          val apiUrl = if (cleanQuery.equals("pop", ignoreCase = true)) {
-                              "$host/v3.0/tracks/?client_id=$JAMENDO_CLIENT_ID&format=json&limit=35&tags=pop&order=popularity_week&audioformat=mp32&imagesize=500"
-                          } else {
-                              "$host/v3.0/tracks/?client_id=$JAMENDO_CLIENT_ID&format=json&limit=35&namesearch=$encoded&order=popularity_total&audioformat=mp32&imagesize=500"
-                          }
-                          val conn = URL(apiUrl).openConnection() as HttpURLConnection
-                          conn.requestMethod = "GET"
-                          conn.setRequestProperty("Accept", "application/json")
-                          conn.connectTimeout = 5000
-                          conn.readTimeout = 5000
-
-                          if (conn.responseCode == 200) {
-                              val body = conn.inputStream.bufferedReader().readText()
-                              val json = JSONObject(body)
-                              val results = json.optJSONArray("results")
-                              if (results != null && results.length() > 0) {
-                                  val list = mutableListOf<PopTrack>()
-                                  for (i in 0 until results.length()) {
-                                      val item = results.getJSONObject(i)
-                                      val audio = item.optString("audio", "")
-                                      val title = item.optString("name", "Pop Hit")
-                                      val artist = item.optString("artist_name", "Pop Artist")
-                                      val cover = item.optString("album_image", item.optString("image", ""))
-                                      val duration = item.optLong("duration", 180L)
-                                      if (audio.isNotEmpty() && duration > 45L) {
-                                          list.add(PopTrack(audio, title, artist, cover, audio, duration))
-                                      }
-                                  }
-                                  if (list.isNotEmpty()) return@withContext list
+                      for (base in getSaavnMirrors()) {
+                          try {
+                              val fullUrl = if (base.contains("vercel")) {
+                                  "$base/search/songs?query=$encoded&limit=30"
+                              } else {
+                                  "$base/api/search/songs?query=$encoded&limit=30"
                               }
-                          }
-                      } catch (_: Exception) { }
+                              val conn = URL(fullUrl).openConnection() as HttpURLConnection
+                              conn.requestMethod = "GET"
+                              conn.setRequestProperty("Accept", "application/json")
+                              conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+                              conn.connectTimeout = 6000
+                              conn.readTimeout = 6000
 
-                      try {
-                          val audHost = "https://" + "discoveryprovider2" + "." + "audius" + ".co"
-                          val audUrl = "$audHost/v1/tracks/trending?genre=Pop&limit=30&app_name=AryaMusic"
-                          val conn = URL(audUrl).openConnection() as HttpURLConnection
-                          conn.connectTimeout = 4000
-                          conn.readTimeout = 4000
-                          if (conn.responseCode == 200) {
-                              val json = JSONObject(conn.inputStream.bufferedReader().readText())
-                              val data = json.optJSONArray("data")
-                              if (data != null && data.length() > 0) {
-                                  val list = mutableListOf<PopTrack>()
-                                  for (i in 0 until data.length()) {
-                                      val item = data.getJSONObject(i)
-                                      if (item.optBoolean("is_stream_gated", false)) continue
-                                      val trackId = item.optString("id", "")
-                                      val title = item.optString("title", "Pop Hit")
-                                      val artist = item.optJSONObject("user")?.optString("name", "Pop Artist") ?: "Pop Artist"
-                                      val cover = item.optJSONObject("artwork")?.optString("480x480", "") ?: ""
-                                      val duration = item.optLong("duration", 180L)
-                                      val stream = "$audHost/v1/tracks/$trackId/stream?app_name=AryaMusic"
-                                      if (trackId.isNotEmpty() && duration > 45L) {
-                                          list.add(PopTrack(stream, title, artist, cover, stream, duration))
+                              if (conn.responseCode == 200) {
+                                  val body = conn.inputStream.bufferedReader().readText()
+                                  val json = JSONObject(body)
+                                  val results = json.optJSONObject("data")?.optJSONArray("results")
+                                  if (results != null && results.length() > 0) {
+                                      val list = mutableListOf<PopTrack>()
+                                      for (i in 0 until results.length()) {
+                                          val item = results.getJSONObject(i)
+                                          val dlUrls = item.optJSONArray("downloadUrl")
+                                          var audioUrl = ""
+                                          if (dlUrls != null && dlUrls.length() > 0) {
+                                              val lastObj = dlUrls.getJSONObject(dlUrls.length() - 1)
+                                              audioUrl = lastObj.optString("url", lastObj.optString("link", ""))
+                                          }
+                                          val imgs = item.optJSONArray("image")
+                                          var coverUrl = ""
+                                          if (imgs != null && imgs.length() > 0) {
+                                              val lastImg = imgs.getJSONObject(imgs.length() - 1)
+                                              coverUrl = lastImg.optString("url", lastImg.optString("link", ""))
+                                          }
+                                          val primary = item.optJSONObject("artists")?.optJSONArray("primary")
+                                          val artistName = if (primary != null && primary.length() > 0) {
+                                              primary.getJSONObject(0).optString("name", "Pop Artist")
+                                          } else {
+                                              item.optString("primaryArtists", "Pop Artist")
+                                          }
+                                          val duration = item.optString("duration", "180").toLongOrNull() ?: 180L
+                                          val cleanTitle = item.optString("name", "Pop Hit")
+                                              .replace("&quot;", "\\"")
+                                              .replace("&amp;", "&")
+                                              .replace("&#039;", "'")
+
+                                          if (audioUrl.isNotEmpty()) {
+                                              list.add(PopTrack(audioUrl, cleanTitle, artistName, coverUrl, audioUrl, duration))
+                                          }
                                       }
+                                      if (list.isNotEmpty()) return@withContext list
                                   }
-                                  if (list.isNotEmpty()) return@withContext list
                               }
-                          }
-                      } catch (_: Exception) { }
+                          } catch (_: Exception) { }
+                      }
 
                       emptyList()
                   }
