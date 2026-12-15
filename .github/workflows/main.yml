@@ -32,13 +32,7 @@ jobs:
                       return m.group(0)
                   return '"' + (chr(92) + "n").join(l.strip() for l in inner.splitlines()) + '"'
               fixed = re.sub(r'(?<!")"(?!")((?:\\.|[^"\\])*)"(?!")', fix_str, text, flags=re.DOTALL)
-              if path.endswith("ExploreScreen.kt"):
-                  lines = fixed.splitlines(True)
-                  if len(lines) >= 248:
-                      ind = lines[247][:len(lines[247]) - len(lines[247].lstrip())]
-                      lines[247] = ind + ('text = "Musik Lokal & Online",\n' if "Text(" in lines[246] else 'Text(text = "Musik Lokal & Online",\n')
-                  fixed = "".join(lines)
-              elif path.endswith("MusicViewModel.kt"):
+              if path.endswith("MusicViewModel.kt"):
                   lines = fixed.splitlines(True)
                   for idx, line in enumerate(lines):
                       if idx == 225 and "Regex(" in line:
@@ -127,6 +121,8 @@ jobs:
           EOF
           PROJECT_DIR=$(dirname "$(find extracted_kotlin -maxdepth 4 -name 'settings.gradle*' | head -n 1)")
           cd "$PROJECT_DIR"
+          echo "=== ExploreScreen.kt baris 240-260 ==="
+          sed -n '240,260p' "$(find . -name ExploreScreen.kt | head -n 1)" || true
           gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
