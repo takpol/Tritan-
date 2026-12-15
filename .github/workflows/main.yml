@@ -47,14 +47,7 @@ jobs:
                           lines[idx] = f'{ind}errorMessage = "Lirik tidak tersedia"\n'
                   fixed = "".join(lines)
               elif path.endswith("ExploreScreen.kt"):
-                  lines = fixed.splitlines(True)
-                  for idx, line in enumerate(lines):
-                      if idx == 250 and "Text(" in line:
-                          ind = line[:len(line) - len(line.lstrip())]
-                          # Pastikan parameter text ditutup dengan koma sebelum color & fontSize
-                          if not line.rstrip().endswith(","):
-                              lines[idx] = line.rstrip() + '",\n' if line.count('"') % 2 == 1 else line.rstrip() + ',\n'
-                  fixed = "".join(lines)
+                  fixed = fixed.replace('"$searchQuery"', '\\"$searchQuery\\"')
               with open(path, "w", encoding="utf-8") as f:
                   f.write(fixed)
 
@@ -114,7 +107,7 @@ jobs:
                           if (arr != null && arr.length() > 0) {
                               val top = arr.getJSONObject(0)
                               val tid = top.optString("id", "")
-                              if (!top.optBoolean("is_stream_gated", false) && tid.isNotEmpty() && top.top.optLong("duration", 0L) > 60L) {
+                              if (!top.optBoolean("is_stream_gated", false) && tid.isNotEmpty() && top.optLong("duration", 0L) > 60L) {
                                   return@withContext "$audHost/v1/tracks/$tid/stream?app_name=AryaMusic"
                               }
                           }
@@ -129,8 +122,6 @@ jobs:
           EOF
           PROJECT_DIR=$(dirname "$(find extracted_kotlin -maxdepth 4 -name 'settings.gradle*' | head -n 1)")
           cd "$PROJECT_DIR"
-          echo "=== ExploreScreen.kt baris 240-260 ==="
-          sed -n '240,260p' "$(find . -name ExploreScreen.kt | head -n 1)" || true
           gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
