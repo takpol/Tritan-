@@ -1,4 +1,4 @@
-name: Build Tritan Kotlin APK v3 (Fast Full-Song API)
+name: Build Tritan Kotlin APK (Fast Full-Song API)
 
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Ekstrak, Tambal Sintaks & Pasang Jamendo Full-Song API + Build APK
+      - name: Ekstrak, Tambal MusicViewModel & Pasang Jamendo Full-Song API + Build APK
         run: |
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           unzip -q "$ZIP" -d extracted_kotlin
@@ -28,7 +28,7 @@ jobs:
           python3 - << 'EOF'
           import glob, re
 
-          # 1. Perbaiki string multiline & ExploreScreen baris 205
+          # 1. Perbaiki string multiline & MusicViewModel.kt (baris 226, 253, 267)
           for path in glob.glob("extracted_kotlin/**/*.kt", recursive=True):
               with open(path, "r", encoding="utf-8", errors="ignore") as f:
                   text = f.read()
@@ -43,14 +43,21 @@ jobs:
 
               fixed = re.sub(r'(?<!")"(?!")((?:\\.|[^"\\])*)"(?!")', fix_multiline_str, text, flags=re.DOTALL)
 
-              if path.endswith("ExploreScreen.kt"):
+              if path.endswith("MusicViewModel.kt"):
                   lines = fixed.splitlines(True)
-                  if len(lines) >= 205:
-                      indent = lines[204][:len(lines[204]) - len(lines[204].lstrip())]
-                      if "Text(" in lines[203]:
-                          lines[204] = indent + 'text = "Musik Lokal & Online",\n'
-                      else:
-                          lines[204] = indent + 'Text(text = "Musik Lokal & Online",\n'
+                  for idx, line in enumerate(lines):
+                      # Perbaiki Regex single-quote yang invalid escape sequence (baris 226 & 267)
+                      if "Regex(" in line and '"""' not in line:
+                          indent = line[:len(line) - len(line.lstrip())]
+                          if "=" in line:
+                              var_part = line.split("=")[0]
+                              lines[idx] = f'{var_part}= Regex("\\\\[(.*?)\\\\]")\n'
+                          else:
+                              lines[idx] = f'{indent}Regex("\\\\[(.*?)\\\\]")\n'
+                      # Perbaiki baris 253 (errorMessage di SongLyricsState yang kelebihan argumen/tanda kutip)
+                      if idx in (251, 252, 253) and ("errorMessage" in line or "Lirik" in line):
+                          indent = line[:len(line) - len(line.lstrip())]
+                          lines[idx] = f'{indent}errorMessage = "Lirik tidak tersedia untuk lagu ini"\n'
                   fixed = "".join(lines)
 
               with open(path, "w", encoding="utf-8") as f:
@@ -86,7 +93,6 @@ jobs:
                       val encoded = URLEncoder.encode(cleanQuery, "UTF-8")
                       val host = "https://" + "api" + "." + "jamendo" + ".com"
 
-                      // 1. Sumber Utama: Jamendo Official API (100% Lagu Penuh MP3, CDN Cepat, Nol Lagu Terkunci)
                       try {
                           val apiUrl = if (cleanQuery.equals("pop", ignoreCase = true)) {
                               "$host/v3.0/tracks/?client_id=$JAMENDO_CLIENT_ID&format=json&limit=35&tags=pop&order=popularity_week&audioformat=mp32&imagesize=500"
@@ -121,7 +127,6 @@ jobs:
                           }
                       } catch (_: Exception) { }
 
-                      // 2. Cadangan: Audius Discovery Provider 2 (Lagu Indie Penuh)
                       try {
                           val audHost = "https://" + "discoveryprovider2" + "." + "audius" + ".co"
                           val audUrl = "$audHost/v1/tracks/trending?genre=Pop&limit=30&app_name=AryaMusic"
@@ -169,7 +174,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Tritan-Musik-APK-v3
+          name: Tritan-Musik-APK-v4
           path: "**/*.apk"
           if-no-files-found: error
           
