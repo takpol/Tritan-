@@ -32,6 +32,29 @@ jobs:
                       return m.group(0)
                   return '"' + (chr(92) + "n").join(l.strip() for l in inner.splitlines()) + '"'
               fixed = re.sub(r'(?<!")"(?!")((?:\\.|[^"\\])*)"(?!")', fix_str, text, flags=re.DOTALL)
+
+              if path.endswith("ExploreScreen.kt"):
+                  lines = fixed.splitlines(True)
+                  if len(lines) >= 251:
+                      ind = lines[250][:len(lines[250]) - len(lines[250].lstrip())]
+                      lines[250] = ind + ('text = "Musik Lokal & Online",\n' if "Text(" in lines[249] else 'Text(text = "Musik Lokal & Online",\n')
+                  fixed = "".join(lines)
+
+              elif path.endswith("MusicViewModel.kt"):
+                  lines = fixed.splitlines(True)
+                  for idx, line in enumerate(lines):
+                      if idx == 225 and "Regex(" in line:
+                          ind = line[:len(line) - len(line.lstrip())]
+                          lines[idx] = f'{line.split("Regex(")[0]}Regex("\\\\[.*?\\\\]"), "")\n'
+                          if idx + 1 < len(lines) and ".trim()" not in lines[idx+1] and '")' in lines[idx+1]:
+                              lines[idx+1] = f'{ind}// ok\n'
+                      elif idx == 266 and "Regex(" in line:
+                          lines[idx] = f'{line.split("=")[0]}= Regex("\\\\[(\\\\d+):(\\\\d+)(?:\\\\.(\\\\d+))?\\\\]")\n'
+                      elif idx in (251, 252, 253) and ("errorMessage" in line or "Lirik" in line):
+                          ind = line[:len(line) - len(line.lstrip())]
+                          lines[idx] = f'{ind}errorMessage = "Lirik tidak tersedia"\n'
+                  fixed = "".join(lines)
+
               with open(path, "w", encoding="utf-8") as f:
                   f.write(fixed)
           EOF
