@@ -46,6 +46,15 @@ jobs:
                           ind = line[:len(line) - len(line.lstrip())]
                           lines[idx] = f'{ind}errorMessage = "Lirik tidak tersedia"\n'
                   fixed = "".join(lines)
+              elif path.endswith("ExploreScreen.kt"):
+                  lines = fixed.splitlines(True)
+                  for idx, line in enumerate(lines):
+                      if idx == 250 and "Text(" in line:
+                          ind = line[:len(line) - len(line.lstrip())]
+                          # Pastikan parameter text ditutup dengan koma sebelum color & fontSize
+                          if not line.rstrip().endswith(","):
+                              lines[idx] = line.rstrip() + '",\n' if line.count('"') % 2 == 1 else line.rstrip() + ',\n'
+                  fixed = "".join(lines)
               with open(path, "w", encoding="utf-8") as f:
                   f.write(fixed)
 
@@ -80,7 +89,6 @@ jobs:
                                   val artist = it.optJSONObject("artist")?.optString("name", "Pop Artist") ?: "Pop Artist"
                                   val cover = it.optJSONObject("album")?.optString("cover_big", "") ?: ""
                                   if (preview.isNotEmpty()) {
-                                      // Simpan "title|artist|preview" di id agar bisa coba cari versi full saat diklik
                                       list.add(PopTrack("$title|$artist|$preview", title, artist, cover, preview, 180L))
                                   }
                               }
@@ -106,7 +114,7 @@ jobs:
                           if (arr != null && arr.length() > 0) {
                               val top = arr.getJSONObject(0)
                               val tid = top.optString("id", "")
-                              if (!top.optBoolean("is_stream_gated", false) && tid.isNotEmpty() && top.optLong("duration", 0L) > 60L) {
+                              if (!top.optBoolean("is_stream_gated", false) && tid.isNotEmpty() && top.top.optLong("duration", 0L) > 60L) {
                                   return@withContext "$audHost/v1/tracks/$tid/stream?app_name=AryaMusic"
                               }
                           }
