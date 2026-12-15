@@ -71,7 +71,8 @@ jobs:
 
               with open(path, "w", encoding="utf-8") as f:
                   f.write(fixed)
-                            api_files = glob.glob("extracted_kotlin/**/PopMusicApi.kt", recursive=True)
+
+          api_files = glob.glob("extracted_kotlin/**/PopMusicApi.kt", recursive=True)
           if api_files:
               new_api = '''package com.arya.musicplayer.data
 
