@@ -1,4 +1,4 @@
-name: Build Tritan Kotlin APK v6 (NewPipe Full Song)
+name: Cek PopMusicApi v6
 
 on:
   push:
@@ -6,64 +6,13 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  inspect:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: 'zulu'
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-      - name: Ekstrak, Tambal Sintaks & Build APK v6
+      - name: Baca PopMusicApi.kt v6
         run: |
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
           unzip -q "$ZIP" -d extracted_kotlin
-          python3 - << 'EOF'
-          import glob, re
-          for path in glob.glob("extracted_kotlin/**/*.kt", recursive=True):
-              with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                  text = f.read()
-              def fix_str(m):
-                  inner = m.group(1)
-                  if "\n" not in inner and "\r" not in inner:
-                      return m.group(0)
-                  return '"' + (chr(92) + "n").join(l.strip() for l in inner.splitlines()) + '"'
-              fixed = re.sub(r'(?<!")"(?!")((?:\\.|[^"\\])*)"(?!")', fix_str, text, flags=re.DOTALL)
-
-              if path.endswith("ExploreScreen.kt"):
-                  lines = fixed.splitlines(True)
-                  if len(lines) >= 251:
-                      ind = lines[250][:len(lines[250]) - len(lines[250].lstrip())]
-                      lines[250] = ind + ('text = "Musik Lokal & Online",\n' if "Text(" in lines[249] else 'Text(text = "Musik Lokal & Online",\n')
-                  fixed = "".join(lines)
-
-              elif path.endswith("MusicViewModel.kt"):
-                  lines = fixed.splitlines(True)
-                  for idx, line in enumerate(lines):
-                      if idx == 225 and "Regex(" in line:
-                          ind = line[:len(line) - len(line.lstrip())]
-                          lines[idx] = f'{line.split("Regex(")[0]}Regex("\\\\[.*?\\\\]"), "")\n'
-                          if idx + 1 < len(lines) and ".trim()" not in lines[idx+1] and '")' in lines[idx+1]:
-                              lines[idx+1] = f'{ind}// ok\n'
-                      elif idx == 266 and "Regex(" in line:
-                          lines[idx] = f'{line.split("=")[0]}= Regex("\\\\[(\\\\d+):(\\\\d+)(?:\\\\.(\\\\d+))?\\\\]")\n'
-                      elif idx in (251, 252, 253) and ("errorMessage" in line or "Lirik" in line):
-                          ind = line[:len(line) - len(line.lstrip())]
-                          lines[idx] = f'{ind}errorMessage = "Lirik tidak tersedia"\n'
-                  fixed = "".join(lines)
-
-              with open(path, "w", encoding="utf-8") as f:
-                  f.write(fixed)
-          EOF
-          PROJECT_DIR=$(dirname "$(find extracted_kotlin -maxdepth 4 -name 'settings.gradle*' | head -n 1)")
-          cd "$PROJECT_DIR"
-          gradle assembleDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Tritan-Musik-APK-v6
-          path: "**/*.apk"
-          if-no-files-found: error
+          cat $(find extracted_kotlin -name "PopMusicApi.kt" | head -n 1)
           
