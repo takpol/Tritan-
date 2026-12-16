@@ -15,7 +15,7 @@ jobs:
       - name: Cek & Ekstrak File ZIP
         run: |
           if ! ls *.zip 1> /dev/null 2>&1; then
-            echo "ERROR: File .zip belum ada!"
+            echo "ERROR: File .zip belum ada di halaman utama repository!"
             exit 1
           fi
           mkdir -p extracted
@@ -32,11 +32,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Perbaiki Bug Kode Kotlin & Build APK
+      - name: Perbaiki Bug Kode Kotlin & Cek Folder Data
         run: |
           SETTINGS_FILE=$(find extracted -name "settings.gradle*" | head -n 1)
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           cd "$PROJECT_DIR"
+
+          echo "=== ISI FOLDER DATA ==="
+          find app/src/main/java/com/arya/musicplayer/data -type f -exec head -n 150 {} +
 
           python3 -c '
           p1 = "app/src/main/java/com/arya/musicplayer/ui/screens/ExploreScreen.kt"
@@ -61,7 +64,6 @@ jobs:
           mkdir -p output_apk
           APK_PATH=$(find extracted -name "app-debug.apk" | head -n 1)
           cp "$APK_PATH" output_apk/Arya-Music-Karaoke.apk
-          ls -lh output_apk/Arya-Music-Karaoke.apk
 
       - name: Upload APK Siap Install
         uses: actions/upload-artifact@v4
