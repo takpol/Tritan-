@@ -1,140 +1,66 @@
-name: Build Tritan Kotlin APK v6 (100% Full Audio)
+name: Build Arya Music Compose APK
 
 on:
   push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: 'zulu'
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-      - name: Ekstrak, Tambal & Pasang 100% Full Audio API + Build APK
+      - name: Checkout Kode
+        uses: actions/checkout@v4
+
+      - name: Cek & Ekstrak File ZIP
         run: |
-          ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
-          unzip -q "$ZIP" -d extracted_kotlin
-          python3 - << 'EOF'
-          import glob, re
-          for path in glob.glob("extracted_kotlin/**/*.kt", recursive=True):
-              with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                  text = f.read()
-              def fix_str(m):
-                  inner = m.group(1)
-                  if "\n" not in inner and "\r" not in inner:
-                      return m.group(0)
-                  return '"' + (chr(92) + "n").join(l.strip() for l in inner.splitlines()) + '"'
-              fixed = re.sub(r'(?<!")"(?!")((?:\\.|[^"\\])*)"(?!")', fix_str, text, flags=re.DOTALL)
-              if path.endswith("MusicViewModel.kt"):
-                  lines = fixed.splitlines(True)
-                  for idx, line in enumerate(lines):
-                      if idx == 225 and "Regex(" in line:
-                          ind = line[:len(line) - len(line.lstrip())]
-                          lines[idx] = f'{line.split("Regex(")[0]}Regex("\\\\[.*?\\\\]"), "")\n'
-                          if idx + 1 < len(lines) and ".trim()" not in lines[idx+1] and '")' in lines[idx+1]:
-                              lines[idx+1] = f'{ind}// ok\n'
-                      elif idx == 266 and "Regex(" in line:
-                          lines[idx] = f'{line.split("=")[0]}= Regex("\\\\[(\\\\d+):(\\\\d+)(?:\\\\.(\\\\d+))?\\\\]")\n'
-                      elif idx in (251, 252, 253) and ("errorMessage" in line or "Lirik" in line):
-                          ind = line[:len(line) - len(line.lstrip())]
-                          lines[idx] = f'{ind}errorMessage = "Lirik tidak tersedia"\n'
-                  fixed = "".join(lines)
-              elif path.endswith("ExploreScreen.kt"):
-                  fixed = fixed.replace('"$searchQuery"', '\\"$searchQuery\\"')
-              with open(path, "w", encoding="utf-8") as f:
-                  f.write(fixed)
+          if ! ls *.zip 1> /dev/null 2>&1; then
+            echo "ERROR: File .zip belum ada di halaman utama repository!"
+            exit 1
+          fi
+          mkdir -p extracted
+          unzip -o "*.zip" -d extracted
 
-          api_files = glob.glob("extracted_kotlin/**/PopMusicApi.kt", recursive=True)
-          if api_files:
-              code = '''package com.arya.musicplayer.data
-          import kotlinx.coroutines.Dispatchers
-          import kotlinx.coroutines.withContext
-          import org.json.JSONObject
-          import java.net.HttpURLConnection
-          import java.net.URL
-          import java.net.URLEncoder
-
-          data class PopTrack(val id: String, val title: String, val artist: String, val coverUrl: String, val streamUrl: String, val durationSec: Long)
-
-          object PopMusicApi {
-              private var cachedHost: String? = null
-
-              private fun getHost(): String {
-                  cachedHost?.let { return it }
-                  try {
-                      val c = URL("https://audius.co").openConnection() as HttpURLConnection
-                      c.connectTimeout = 4000; c.readTimeout = 4000
-                      if (c.responseCode == 200) {
-                          val data = JSONObject(c.inputStream.bufferedReader().readText()).optJSONArray("data")
-                          if (data != null && data.length() > 0) {
-                              val h = data.getString(0).trimEnd('/')
-                              cachedHost = h
-                              return h
-                          }
-                      }
-                  } catch (_: Exception) {}
-                  return "https://audius.co"
-              }
-
-              suspend fun getHomePopSongs(query: String = "Pop"): List<PopTrack> = withContext(Dispatchers.IO) {
-                  val host = getHost()
-                  val isDefault = query.isBlank() || query == "Top Pop Songs Playlist" || query.equals("pop", true) || query == "English Pop Hits"
-                  val apiUrl = if (isDefault) {
-                      "$host/v1/tracks/trending?genre=Pop&limit=35&app_name=AryaMusic"
-                  } else {
-                      "$host/v1/tracks/search?query=${URLEncoder.encode(query, "UTF-8")}&limit=35&app_name=AryaMusic"
-                  }
-                  try {
-                      val c = URL(apiUrl).openConnection() as HttpURLConnection
-                      c.connectTimeout = 6000; c.readTimeout = 6000
-                      if (c.responseCode == 200) {
-                          val data = JSONObject(c.inputStream.bufferedReader().readText()).optJSONArray("data")
-                          if (data != null) {
-                              val list = mutableListOf<PopTrack>()
-                              for (i in 0 until data.length()) {
-                                  val it = data.getJSONObject(i)
-                                  val tid = it.optString("id", "")
-                                  val gated = it.optBoolean("is_stream_gated", false)
-                                  val dur = it.optLong("duration", 180L)
-                                  if (tid.isNotEmpty() && !gated && dur >= 60L) {
-                                      val title = it.optString("title", "Track")
-                                      val artist = it.optJSONObject("user")?.optString("name", "Artist") ?: "Artist"
-                                      val artObj = it.optJSONObject("artwork")
-                                      val cover = artObj?.optString("480x480", artObj.optString("150x150", "")) ?: ""
-                                      val fullUrl = "$host/v1/tracks/$tid/stream?app_name=AryaMusic"
-                                      list.add(PopTrack(fullUrl, title, artist, cover, fullUrl, dur))
-                                  }
-                              }
-                              return@withContext list
-                          }
-                      }
-                  } catch (_: Exception) {}
-                  emptyList()
-              }
-
-              suspend fun resolveAudioStreamUrl(videoId: String): String = withContext(Dispatchers.IO) {
-                  if (videoId.startsWith("http")) return@withContext videoId
-                  val host = getHost()
-                  "$host/v1/tracks/$videoId/stream?app_name=AryaMusic"
-              }
-          }
-          '''
-              with open(api_files[0], "w", encoding="utf-8") as f:
-                  f.write("\n".join(l[10:] if l.startswith("          ") else l for l in code.splitlines()))
-          EOF
-          PROJECT_DIR=$(dirname "$(find extracted_kotlin -maxdepth 4 -name 'settings.gradle*' | head -n 1)")
-          cd "$PROJECT_DIR"
-          gradle assembleDebug
-      - uses: actions/upload-artifact@v4
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
         with:
-          name: Tritan-Musik-APK-v6
-          path: "**/*.apk"
-          if-no-files-found: error
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Atur SDK & Build APK
+        run: |
+          SETTINGS_FILE=$(find extracted -name "settings.gradle*" | head -n 1)
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "Lokasi proyek: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
+
+          find . -type f \( -name "*.gradle*" -o -name "*.toml" \) -exec sed -i -E 's/(minSdk\s*=\s*["'\'']?)[0-9]+(["'\'']?)/\121\2/g' {} +
+          find . -type f \( -name "*.gradle*" -o -name "*.toml" \) -exec sed -i -E 's/(minSdkVersion\s+)[0-9]+/\121/g' {} +
+
+          gradle assembleDebug
+
+      - name: Bersihkan Signature Lama & Sign Ulang APK
+        run: |
+          APK_PATH=$(find . -name "app-debug.apk" | head -n 1)
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
+          mkdir -p signed_apk
+
+          cp "$APK_PATH" unsigned.apk
+          zip -d unsigned.apk "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" || true
+
+          keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          "$BUILD_TOOLS/zipalign" -v -p 4 unsigned.apk signed_apk/aligned.apk
+          "$BUILD_TOOLS/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out signed_apk/Arya-Music-Karaoke.apk signed_apk/aligned.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose signed_apk/Arya-Music-Karaoke.apk
+
+      - name: Upload APK Siap Install
+        uses: actions/upload-artifact@v4
+        with:
+          name: Arya-Music-Karaoke-Ready
+          path: signed_apk/Arya-Music-Karaoke.apk
           
