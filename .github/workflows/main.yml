@@ -57,13 +57,15 @@ jobs:
 
           gradle assembleDebug
 
-          mkdir -p /tmp/output_apk
-          APK_PATH=$(find . -name "app-debug.apk" | head -n 1)
-          cp "$APK_PATH" /tmp/output_apk/Arya-Music-Karaoke.apk
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p output_apk
+          APK_PATH=$(find extracted -name "app-debug.apk" | head -n 1)
+          cp "$APK_PATH" output_apk/Arya-Music-Karaoke.apk
+          ls -lh output_apk/Arya-Music-Karaoke.apk
 
       - name: Upload APK Siap Install
         uses: actions/upload-artifact@v4
         with:
           name: Arya-Music-Karaoke-Ready
-          path: /tmp/output_apk/Arya-Music-Karaoke.apk
+          path: output_apk/Arya-Music-Karaoke.apk
           
