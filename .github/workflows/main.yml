@@ -32,20 +32,48 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Cetak Baris Error & Build APK
+      - name: Perbaiki Bug Kode Kotlin & Build APK
         run: |
           SETTINGS_FILE=$(find extracted -name "settings.gradle*" | head -n 1)
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           cd "$PROJECT_DIR"
 
-          echo "=== EXPLORESCREEN BARIS 248-256 ==="
-          nl -ba app/src/main/java/com/arya/musicplayer/ui/screens/ExploreScreen.kt | sed -n '248,256p'
+          python3 -c '
+          p1 = "app/src/main/java/com/arya/musicplayer/ui/screens/ExploreScreen.kt"
+          t1 = open(p1, encoding="utf-8").read().replace("\r\n", "\n")
+          t1 = t1.replace("untuk \"$searchQuery\"", "untuk '\''$searchQuery'\''")
+          open(p1, "w", encoding="utf-8").write(t1)
 
-          echo "=== MUSICVIEWMODEL BARIS 235-282 ==="
-          nl -ba app/src/main/java/com/arya/musicplayer/viewmodel/MusicViewModel.kt | sed -n '235,282p'
+          p2 = "app/src/main/java/com/arya/musicplayer/viewmodel/MusicViewModel.kt"
+          t2 = open(p2, encoding="utf-8").read().replace("\r\n", "\n")
+          t2 = t2.replace("untuk \"${song.title}\"", "untuk '\''${song.title}'\''")
+          t2 = t2.replace("Regex(\"\\(.*?\\)|\\[.*?\\]\")", "Regex(\"\"\"\\(.*?\\)|\\[.*?\\]\"\"\")")
+          t2 = t2.replace("Regex(\"\\[(\\d{2}):(\\d{2})\\.(\\d{2,3})](.*)\")", "Regex(\"\"\"\\[(\\d{2}):(\\d{2})\\.(\\d{2,3})](.*)\"\"\")")
+          open(p2, "w", encoding="utf-8").write(t2)
+          '
 
           find . -type f \( -name "*.gradle*" -o -name "*.toml" \) -exec sed -i -E 's/(minSdk\s*=\s*["'\'']?)[0-9]+(["'\'']?)/\121\2/g' {} +
           find . -type f \( -name "*.gradle*" -o -name "*.toml" \) -exec sed -i -E 's/(minSdkVersion\s+)[0-9]+/\121/g' {} +
 
           gradle assembleDebug
+
+      - name: Bersihkan Signature Lama & Sign Ulang APK
+        run: |
+          APK_PATH=$(find . -name "app-debug.apk" | head -n 1)
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
+          mkdir -p signed_apk
+
+          cp "$APK_PATH" unsigned.apk
+          zip -d unsigned.apk "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" || true
+
+          keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          "$BUILD_TOOLS/zipalign" -v -p 4 unsigned.apk signed_apk/aligned.apk
+          "$BUILD_TOOLS/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out signed_apk/Arya-Music-Karaoke.apk signed_apk/aligned.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose signed_apk/Arya-Music-Karaoke.apk
+
+      - name: Upload APK Siap Install
+        uses: actions/upload-artifact@v4
+        with:
+          name: Arya-Music-Karaoke-Ready
+          path: signed_apk/Arya-Music-Karaoke.apk
           
