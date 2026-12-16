@@ -1,4 +1,4 @@
-name: Build Arya Music Compose APK
+name: Build Arya Music Full Duration APK
 
 on:
   push:
@@ -32,27 +32,27 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Perbaiki Bug Kode Kotlin & Cek Folder Data
+      - name: Perbaiki Bug Kode Kotlin & Build APK
         run: |
           SETTINGS_FILE=$(find extracted -name "settings.gradle*" | head -n 1)
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           cd "$PROJECT_DIR"
 
-          echo "=== ISI FOLDER DATA ==="
-          find app/src/main/java/com/arya/musicplayer/data -type f -exec head -n 150 {} +
-
           python3 -c '
+          import os
           p1 = "app/src/main/java/com/arya/musicplayer/ui/screens/ExploreScreen.kt"
-          t1 = open(p1, encoding="utf-8").read().replace("\r\n", "\n")
-          t1 = t1.replace("untuk \"$searchQuery\"", "untuk '\''$searchQuery'\''")
-          open(p1, "w", encoding="utf-8").write(t1)
+          if os.path.exists(p1):
+              t1 = open(p1, encoding="utf-8").read().replace("\r\n", "\n")
+              t1 = t1.replace("untuk \"$searchQuery\"", "untuk '\''$searchQuery'\''")
+              open(p1, "w", encoding="utf-8").write(t1)
 
           p2 = "app/src/main/java/com/arya/musicplayer/viewmodel/MusicViewModel.kt"
-          t2 = open(p2, encoding="utf-8").read().replace("\r\n", "\n")
-          t2 = t2.replace("untuk \"${song.title}\"", "untuk '\''${song.title}'\''")
-          t2 = t2.replace("Regex(\"\\(.*?\\)|\\[.*?\\]\")", "Regex(\"\"\"\\(.*?\\)|\\[.*?\\]\"\"\")")
-          t2 = t2.replace("Regex(\"\\[(\\d{2}):(\\d{2})\\.(\\d{2,3})](.*)\")", "Regex(\"\"\"\\[(\\d{2}):(\\d{2})\\.(\\d{2,3})](.*)\"\"\")")
-          open(p2, "w", encoding="utf-8").write(t2)
+          if os.path.exists(p2):
+              t2 = open(p2, encoding="utf-8").read().replace("\r\n", "\n")
+              t2 = t2.replace("untuk \"${song.title}\"", "untuk '\''${song.title}'\''")
+              t2 = t2.replace("Regex(\"\\(.*?\\)|\\[.*?\\]\")", "Regex(\"\"\"\\(.*?\\)|\\[.*?\\]\"\"\")")
+              t2 = t2.replace("Regex(\"\\[(\\d{2}):(\\d{2})\\.(\\d{2,3})](.*)\")", "Regex(\"\"\"\\[(\\d{2}):(\\d{2})\\.(\\d{2,3})](.*)\"\"\")")
+              open(p2, "w", encoding="utf-8").write(t2)
           '
 
           find . -type f \( -name "*.gradle*" -o -name "*.toml" \) -exec sed -i -E 's/(minSdk\s*=\s*["'\'']?)[0-9]+(["'\'']?)/\121\2/g' {} +
@@ -63,11 +63,12 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           mkdir -p output_apk
           APK_PATH=$(find extracted -name "app-debug.apk" | head -n 1)
-          cp "$APK_PATH" output_apk/Arya-Music-Karaoke.apk
+          cp "$APK_PATH" output_apk/Arya-Music-Full.apk
+          ls -lh output_apk/Arya-Music-Full.apk
 
       - name: Upload APK Siap Install
         uses: actions/upload-artifact@v4
         with:
-          name: Arya-Music-Karaoke-Ready
-          path: output_apk/Arya-Music-Karaoke.apk
+          name: Arya-Music-Full-Ready
+          path: output_apk/Arya-Music-Full.apk
           
