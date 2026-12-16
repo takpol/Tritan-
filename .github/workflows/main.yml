@@ -15,7 +15,7 @@ jobs:
       - name: Cek & Ekstrak File ZIP
         run: |
           if ! ls *.zip 1> /dev/null 2>&1; then
-            echo "ERROR: File .zip belum ada di halaman utama repository!"
+            echo "ERROR: File .zip belum ada!"
             exit 1
           fi
           mkdir -p extracted
@@ -32,35 +32,20 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Atur SDK & Build APK
+      - name: Cetak Baris Error & Build APK
         run: |
           SETTINGS_FILE=$(find extracted -name "settings.gradle*" | head -n 1)
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-          echo "Lokasi proyek: $PROJECT_DIR"
           cd "$PROJECT_DIR"
+
+          echo "=== EXPLORESCREEN BARIS 248-256 ==="
+          nl -ba app/src/main/java/com/arya/musicplayer/ui/screens/ExploreScreen.kt | sed -n '248,256p'
+
+          echo "=== MUSICVIEWMODEL BARIS 235-282 ==="
+          nl -ba app/src/main/java/com/arya/musicplayer/viewmodel/MusicViewModel.kt | sed -n '235,282p'
 
           find . -type f \( -name "*.gradle*" -o -name "*.toml" \) -exec sed -i -E 's/(minSdk\s*=\s*["'\'']?)[0-9]+(["'\'']?)/\121\2/g' {} +
           find . -type f \( -name "*.gradle*" -o -name "*.toml" \) -exec sed -i -E 's/(minSdkVersion\s+)[0-9]+/\121/g' {} +
 
           gradle assembleDebug
-
-      - name: Bersihkan Signature Lama & Sign Ulang APK
-        run: |
-          APK_PATH=$(find . -name "app-debug.apk" | head -n 1)
-          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
-          mkdir -p signed_apk
-
-          cp "$APK_PATH" unsigned.apk
-          zip -d unsigned.apk "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" || true
-
-          keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          "$BUILD_TOOLS/zipalign" -v -p 4 unsigned.apk signed_apk/aligned.apk
-          "$BUILD_TOOLS/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out signed_apk/Arya-Music-Karaoke.apk signed_apk/aligned.apk
-          "$BUILD_TOOLS/apksigner" verify --verbose signed_apk/Arya-Music-Karaoke.apk
-
-      - name: Upload APK Siap Install
-        uses: actions/upload-artifact@v4
-        with:
-          name: Arya-Music-Karaoke-Ready
-          path: signed_apk/Arya-Music-Karaoke.apk
           
